@@ -24,6 +24,7 @@ import requests
 
 from src.local_translator import check_dependencies, download_model, translate_subtitle_file, translate_title_and_tags_local
 from src.speech_rate_optimizer import optimize_speaking_rate_in_file
+from mimo_tts import MIMO_VOICE_PREFIX, MIMO_VOICES, is_mimo_voice, normalize_mimo_voice
 
 # ---- 缩写识别：末尾句点不应触发断句 ----
 # 1) 首字母缩写型：U.S.A. / L.I. / U.S. / A.B.C.（单大写字母+句点重复，整词无小写字母）
@@ -1507,7 +1508,14 @@ def process_tts_with_speed_adjustment(txt_file_path, output_mp3_path, subtitles_
         "--workers", "4",
         "--temp", cfg_temp_dir
     ]
-    
+
+    # MiMo TTS 的 API Key 从 Colab Secrets / 环境变量 API_KEY 读取，
+    # 通过子进程环境变量传递，不写入命令行以免泄露
+    tts_env = os.environ.copy()
+    mimo_api_key = env_config.get("API_KEY", "") if env_config else ""
+    if mimo_api_key:
+        tts_env["API_KEY"] = mimo_api_key
+
     print(f"Executing TTS command: {' '.join(cmd)}", flush=True)
     
     try:
@@ -1519,7 +1527,8 @@ def process_tts_with_speed_adjustment(txt_file_path, output_mp3_path, subtitles_
             text=True,
             encoding='utf-8',
             errors='replace',
-            bufsize=1
+            bufsize=1,
+            env=tts_env
         )
         
         # 实时打印子进程输出
@@ -1579,15 +1588,48 @@ BILI_ACCESS_KEY_SECRET = st.sidebar.text_input("B站Access Key Secret", type="pa
 
 YT_COOKIES = st.sidebar.text_area("YouTube Cookies (可选)", value=env_config.get("YT_COOKIES", ""), help="YouTube cookies（用于访问需要登录的视频）", height=100, key="yt_cookies")
 
-VOICE_CHOICES = ["zh-CN-XiaoxiaoNeural", "zh-CN-YunjianNeural", "zh-CN-YunxiNeural"]
+VOICE_CHOICES = ["zh-CN-XiaoxiaoNeural", "zh-CN-YunjianNeural", "zh-CN-YunxiNeural"] + [
+    MIMO_VOICE_PREFIX + name for name in MIMO_VOICES
+]
 # 中文别名映射（用于批量工作流的配音标签）
 VOICE_ALIAS_MAP = {
     "女声-晓晓": "zh-CN-XiaoxiaoNeural",
     "男声-云健": "zh-CN-YunjianNeural",
     "男声-云希": "zh-CN-YunxiNeural",
+    "MiMo-默认": "mimo:mimo_default",
+    "MiMo-冰糖": "mimo:冰糖",
+    "MiMo-茉莉": "mimo:茉莉",
+    "MiMo-苏打": "mimo:苏打",
+    "MiMo-白桦": "mimo:白桦",
+    "MiMo-Mia": "mimo:Mia",
+    "MiMo-Chloe": "mimo:Chloe",
+    "MiMo-Milo": "mimo:Milo",
+    "MiMo-Dean": "mimo:Dean",
+    "MiMo-声音设计": "mimo:voicedesign",
 }
 VOICE_ALIAS_REVERSE = {v: k for k, v in VOICE_ALIAS_MAP.items()}
+
+
+def resolve_voice_tag(voice_tag):
+    """解析批量任务中的配音标签，支持别名与 MiMo 音色（音色名-参数）。"""
+    tag = voice_tag.strip()
+    if is_mimo_voice(tag):
+        return normalize_mimo_voice(tag)
+    # 中文别名，可能带 "-参数"（如 MiMo-冰糖-开心）
+    for alias, voice_id in VOICE_ALIAS_MAP.items():
+        if tag == alias:
+            return voice_id
+        if tag.startswith(alias + "-") and is_mimo_voice(voice_id):
+            return normalize_mimo_voice(voice_id + "-" + tag[len(alias) + 1:])
+    return tag
+
+
 SELECTED_VOICE = st.sidebar.selectbox("TTS语音角色", options=VOICE_CHOICES, index=1, key="selected_voice")
+if is_mimo_voice(SELECTED_VOICE):
+    if not env_config.get("API_KEY", ""):
+        st.sidebar.warning("MiMo TTS 需要在 Colab Secrets / 环境变量中配置 API_KEY")
+    else:
+        st.sidebar.caption("MiMo TTS 使用 Secrets 中的 API_KEY；音色可加 '-风格' 参数")
 
 MAX_WORKERS = st.sidebar.slider("翻译并发数", min_value=1, max_value=20, value=10, help="同时翻译的段落数量")
 SEGMENT_SIZE = st.sidebar.slider("翻译分段大小", min_value=1, max_value=20, value=11, help="每次翻译包含的段落数量")
@@ -1972,10 +2014,10 @@ with tab8:
 
         batch_urls = st.text_area(
             "YouTube视频URL（每行一个，可用 | 指定配音角色）",
-            placeholder="https://www.youtube.com/watch?v=xxx | 女声-晓晓\nhttps://www.youtube.com/watch?v=yyy | 男声-云健\nhttps://www.youtube.com/watch?v=zzz",
+            placeholder="https://www.youtube.com/watch?v=xxx | 女声-晓晓\nhttps://www.youtube.com/watch?v=yyy | 冰糖-开心\nhttps://www.youtube.com/watch?v=zzz",
             height=200,
             key="batch_urls_input",
-            help="格式: URL | 配音角色（可选）。不指定角色则使用侧边栏默认角色。"
+            help="格式: URL | 配音角色（可选）。MiMo 音色可用 '音色名-风格参数'，如 '冰糖-开心'、'Chloe-happy'。不指定角色则使用侧边栏默认角色。"
         )
 
         # 添加配音标签按钮
@@ -2005,8 +2047,8 @@ with tab8:
                         parts = line.split("|", 1)
                         url_part = parts[0].strip()
                         voice_tag = parts[1].strip()
-                        # 将中文别名转换为实际语音ID
-                        voice_id = VOICE_ALIAS_MAP.get(voice_tag, voice_tag)
+                        # 将中文别名 / MiMo 音色（音色名-参数）转换为实际语音ID
+                        voice_id = resolve_voice_tag(voice_tag)
                         parsed_items.append({"url": url_part, "voice": voice_id})
                     else:
                         parsed_items.append({"url": line.strip(), "voice": SELECTED_VOICE})

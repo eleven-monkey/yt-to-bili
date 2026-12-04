@@ -9,14 +9,22 @@ from pydub import AudioSegment
 import edge_tts
 import random
 import subprocess
+import sys
+
+from mimo_tts import is_mimo_voice, synthesize_mimo_tts
 
 # --- Helper Functions from worker_utils.py (duplicated to be standalone) ---
 
 async def text_to_speech(text, output_file, voice="zh-CN-XiaoxiaoNeural", max_retries=5):
     """
     将文本转换为语音并保存为音频文件
-    添加重试机制和延迟，处理edge-tts API的503错误
+    MiMo 音色走 mimo-v2.5-tts API；其余走 edge-tts（含重试机制）
     """
+    if is_mimo_voice(voice):
+        synthesize_mimo_tts(text, output_file, voice, max_retries=max_retries)
+        print(f"[TTS-DEBUG] 成功保存 MiMo 音频: {output_file}", flush=True)
+        return
+
     retry_count = 0
     base_delay = 1
     while retry_count <= max_retries:

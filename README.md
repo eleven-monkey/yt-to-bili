@@ -151,6 +151,13 @@ streamlit run app.py
 - 选择翻译后的文本文件
 - 选择语音角色并开始转换
 
+##### MiMo TTS 2.5 音色
+- 侧边栏"TTS语音角色"中 `mimo:` 开头的选项使用小米 MiMo-V2.5-TTS（`mimo-v2.5-tts`）
+- API Key 从 Colab Secrets（或环境变量 / `.env`）中的 `API_KEY` 读取，无需在页面填写
+- 内置音色：`mimo_default`（默认）、`冰糖`、`茉莉`、`苏打`、`白桦`、`Mia`、`Chloe`、`Milo`、`Dean`；`mimo:voicedesign-声音描述` 可用文字描述设计音色
+- 音色可附加风格参数，格式为 `音色名-风格`，例如 `冰糖-开心`、`Chloe-happy`，风格会作为 `(风格)` 标签加在待合成文本开头
+- 批量工作流中同样支持：`https://www.youtube.com/watch?v=xxx | 冰糖-开心`（不填则使用侧边栏默认角色）
+
 #### 视频剪辑
 - 进入"✂️ 视频剪辑"标签页
 - 上传视频文件
