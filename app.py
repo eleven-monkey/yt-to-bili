@@ -243,12 +243,12 @@ def load_models_config():
     default_config = {
         "models": [
             {
-                "name": "Hy-MT2-1.8B (默认)",
-                "repo": "tencent/Hy-MT2-1.8B-GGUF",
-                "file": "Hy-MT2-1.8B-Q4_K_M.gguf"
+                "name": "Hy-MT3-7B (默认)",
+                "repo": "tencent/Hy-MT3-7B-GGUF",
+                "file": "Hy-MT3-7B-Q4_K_M.gguf"
             }
         ],
-        "default_model": "Hy-MT2-1.8B (默认)"
+        "default_model": "Hy-MT3-7B (默认)"
     }
     
     if os.path.exists(config_file):
@@ -1156,10 +1156,10 @@ def _get_local_llm():
             return None
         try:
             from huggingface_hub import hf_hub_download
-            print(f"[本地LLM] 正在下载/加载 Hy-MT2-1.8B-Q4_K_M.gguf ...")
+            print(f"[本地LLM] 正在下载/加载 Hy-MT3-7B-Q4_K_M.gguf ...")
             model_path = hf_hub_download(
-                repo_id="tencent/Hy-MT2-1.8B-GGUF",
-                filename="Hy-MT2-1.8B-Q4_K_M.gguf"
+                repo_id="tencent/Hy-MT3-7B-GGUF",
+                filename="Hy-MT3-7B-Q4_K_M.gguf"
             )
             _LLM = Llama(
                 model_path=model_path,
@@ -1215,8 +1215,8 @@ def translate_subtitles_from_vtt(vtt_file_path, api_config=None):
     cfg_seg_size = api_config.get("SEGMENT_SIZE", SEGMENT_SIZE) if api_config else SEGMENT_SIZE
 
     cfg_use_local = api_config.get("use_local_model", False) if api_config else False
-    cfg_local_repo = api_config.get("local_model_repo", "tencent/Hy-MT2-1.8B-GGUF") if api_config else "tencent/Hy-MT2-1.8B-GGUF"
-    cfg_local_file = api_config.get("local_model_file", "Hy-MT2-1.8B-Q4_K_M.gguf") if api_config else "Hy-MT2-1.8B-Q4_K_M.gguf"
+    cfg_local_repo = api_config.get("local_model_repo", "tencent/Hy-MT3-7B-GGUF") if api_config else "tencent/Hy-MT3-7B-GGUF"
+    cfg_local_file = api_config.get("local_model_file", "Hy-MT3-7B-Q4_K_M.gguf") if api_config else "Hy-MT3-7B-Q4_K_M.gguf"
     cfg_local_gpu = api_config.get("local_gpu_layers", -1) if api_config else -1
     cfg_local_ctx = api_config.get("local_n_ctx", 8192) if api_config else 8192
     cfg_local_chunk_size = api_config.get("local_chunk_size", 10) if api_config else 10
@@ -1634,8 +1634,8 @@ else:
         LOCAL_MODEL_REPO = default_models[0]["repo"]
         LOCAL_MODEL_FILE = default_models[0]["file"]
     else:
-        LOCAL_MODEL_REPO = "tencent/Hy-MT2-1.8B-GGUF"
-        LOCAL_MODEL_FILE = "Hy-MT2-1.8B-Q4_K_M.gguf"
+        LOCAL_MODEL_REPO = "tencent/Hy-MT3-7B-GGUF"
+        LOCAL_MODEL_FILE = "Hy-MT3-7B-Q4_K_M.gguf"
     LOCAL_GPU_LAYERS = -1
     LOCAL_N_CTX = 8192
     LOCAL_CHUNK_SIZE = 10

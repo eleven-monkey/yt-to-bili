@@ -29,7 +29,7 @@ def check_dependencies():
         )
     return True, ""
 
-def download_model(repo_id="tencent/Hy-MT2-1.8B-GGUF", filename="Hy-MT2-1.8B-Q4_K_M.gguf", log_callback=None):
+def download_model(repo_id="tencent/Hy-MT3-7B-GGUF", filename="Hy-MT3-7B-Q4_K_M.gguf", log_callback=None):
     """
     从 Hugging Face Hub 下载 GGUF 模型
     """

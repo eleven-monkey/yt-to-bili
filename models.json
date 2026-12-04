@@ -1,9 +1,9 @@
 {
   "models": [
     {
-      "name": "Hy-MT2-7B",
-      "repo": "tencent/Hy-MT2-7B-GGUF",
-      "file": "Hy-MT2-7B-Q4_K_M.gguf"
+      "name": "Hy-MT3-7B",
+      "repo": "tencent/Hy-MT3-7B-GGUF",
+      "file": "Hy-MT3-7B-Q4_K_M.gguf"
     },
     {
       "name": "Gemma-4-12B",
@@ -11,5 +11,5 @@
       "file": "gemma-4-12b-it-Q3_K_M.gguf"
     }
   ],
-  "default_model": "Hy-MT2-7B"
+  "default_model": "Hy-MT3-7B"
 }
