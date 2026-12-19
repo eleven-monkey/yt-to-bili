@@ -238,6 +238,24 @@ import httpx
 from worker_utils import process_segment, adjust_audio_speed
 
 
+def _describe_cookie_field(name: str, value: str) -> str:
+    """生成不含明文密钥的 Cookie 字段诊断摘要。"""
+    v = value or ""
+    flags = []
+    if not v:
+        flags.append("空")
+    if any(ch.isspace() for ch in v):
+        flags.append("含空白")
+    if "%" in v:
+        flags.append("含%")
+    if ";" in v or "=" in v:
+        flags.append("疑似整段Cookie(含;或=)")
+    if (v.startswith('"') and v.endswith('"')) or (v.startswith("'") and v.endswith("'")):
+        flags.append("含引号")
+    status = ",".join(flags) if flags else "格式正常"
+    return f"{name}(len={len(v)}, {status})"
+
+
 def upload_cover_httpx(image_path: str, sessdata: str, bili_jct: str, buvid3: str) -> str:
     """
     手动上传封面到 B 站，返回封面 URL。
@@ -247,30 +265,50 @@ def upload_cover_httpx(image_path: str, sessdata: str, bili_jct: str, buvid3: st
     _upload_cover 方法，绕过库内的封面上传逻辑。
     """
     with open(image_path, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode()
+        raw_bytes = f.read()
+    b64 = base64.b64encode(raw_bytes).decode()
     ext = "png" if image_path.lower().endswith(".png") else "jpeg"
     cover_data = f"data:image/{ext};base64,{b64}"
 
+    cookies = {
+        "SESSDATA": sessdata,
+        "bili_jct": bili_jct,
+    }
+    if buvid3:
+        cookies["buvid3"] = buvid3
+
+    diag = "; ".join([
+        _describe_cookie_field("SESSDATA", sessdata),
+        _describe_cookie_field("bili_jct", bili_jct),
+        _describe_cookie_field("buvid3", buvid3),
+        f"cover_bytes={len(raw_bytes)}",
+        f"ext={ext}",
+    ])
+    print(f"[封面上传诊断] 凭证与文件状态: {diag}", flush=True)
+
     resp = httpx.post(
         "https://member.bilibili.com/x/vu/web/cover/up",
-        cookies={
-            "SESSDATA": sessdata,
-            "bili_jct": bili_jct,
-            "buvid3": buvid3,
-        },
+        cookies=cookies,
         headers={
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36"
             ),
             "Referer": "https://member.bilibili.com/",
+            "Origin": "https://member.bilibili.com",
         },
         data={"cover": cover_data, "csrf": bili_jct},
         timeout=30.0,
     )
     res = resp.json()
     if res.get("code") != 0:
-        raise RuntimeError(f"封面上传失败: {res}")
+        trace_id = resp.headers.get("x-bili-trace-id", "")
+        msg = (
+            f"封面上传失败: {res} | status={resp.status_code} "
+            f"| trace={trace_id} | {diag}"
+        )
+        print(f"[封面上传诊断] {msg}", flush=True)
+        raise RuntimeError(msg)
     url = res["data"]["url"]
     print(f"封面上传成功: {url}", flush=True)
     return url
