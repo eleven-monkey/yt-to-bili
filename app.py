@@ -576,6 +576,8 @@ def background_workflow_task(config):
     try:
         check_interrupt()
         subtitles_dir = os.path.join(temp_dir, "subtitles")
+        if os.path.exists(subtitles_dir):
+            shutil.rmtree(subtitles_dir, ignore_errors=True)
         os.makedirs(subtitles_dir, exist_ok=True)
         
         # --- 步骤1: 下载字幕 ---
@@ -785,6 +787,11 @@ def background_workflow_task(config):
         
         def dl_video():
             dl_base = os.path.join(temp_dir, "subtitles", "downloaded_video")
+            for stale_file in glob.glob(f"{dl_base}.*"):
+                try:
+                    os.remove(stale_file)
+                except OSError:
+                    pass
             _download_video_with_ytdlp(
                 f'{dl_base}.%(ext)s', workflow_url, cookies_file_path
             )
