@@ -3,29 +3,53 @@ import os
 import re
 import traceback
 
-# Optional imports, check them dynamically
+# Optional imports, loaded lazily (see _load_dependencies).
+# NOTE: llama_cpp must NOT be imported at module load: its __init__ dlopens
+# libllama.so immediately, and a wheel built against a CUDA version the host
+# no longer provides (e.g. libcudart.so.12 missing on a freshly updated Colab
+# image) raises RuntimeError/OSError -- not ImportError. Importing it eagerly
+# therefore crashed app.py at startup even for online-API-only users.
 HAS_DEPENDENCIES = False
 DEP_ERROR = ""
-try:
-    from huggingface_hub import hf_hub_download
-    from llama_cpp import Llama
+_hf_hub_download = None
+_Llama = None
+_DEPS_CHECKED = False
+
+
+def _load_dependencies():
+    """Try (once) to import huggingface_hub + llama_cpp. Returns True on success."""
+    global HAS_DEPENDENCIES, DEP_ERROR, _hf_hub_download, _Llama, _DEPS_CHECKED
+    if _DEPS_CHECKED:
+        return HAS_DEPENDENCIES
+    _DEPS_CHECKED = True
+    try:
+        from huggingface_hub import hf_hub_download
+        from llama_cpp import Llama
+    except Exception as e:  # ImportError, plus RuntimeError/OSError from a failed dlopen
+        DEP_ERROR = f"{type(e).__name__}: {e}"
+        return False
+    _hf_hub_download = hf_hub_download
+    _Llama = Llama
     HAS_DEPENDENCIES = True
-except ImportError as e:
-    DEP_ERROR = str(e)
+    return True
+
 
 def check_dependencies():
     """
-    检查本地模型所需的依赖项是否安装
+    检查本地模型所需的依赖项是否安装（首次调用时才真正 import，可安全地在模块加载时调用本模块）
     """
-    if not HAS_DEPENDENCIES:
+    if not _load_dependencies():
         return False, (
-            f"缺少依赖项: {DEP_ERROR}。\n"
+            f"缺少/无法加载依赖项: {DEP_ERROR}。\n"
             "要使用本地模型翻译功能，请先安装 huggingface_hub 和 llama-cpp-python。\n"
             "CPU 环境安装命令:\n"
             "pip install huggingface_hub llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu\n"
             "GPU (CUDA) 环境安装命令:\n"
             "pip install huggingface_hub\n"
-            "pip install llama_cpp_python-0.3.25-py3-none-linux_x86_64.whl (Linux/Colab) 或根据您的系统平台编译安装。"
+            "pip install llama_cpp_python-0.3.25-py3-none-linux_x86_64.whl (Linux/Colab) 或根据您的系统平台编译安装。\n"
+            "若报错为 libcudart.so.12 不存在，说明该 wheel 需要 CUDA 12 运行时但当前环境（如新版 Colab 镜像）未提供："
+            "请安装 pip 版运行时并刷新 ldconfig（pip install nvidia-cuda-runtime-cu12，或重跑 Notebook 中刷新 nvidia 库路径的单元格），"
+            "然后重启 Streamlit 进程；仅使用在线 API 翻译时不受此问题影响。"
         )
     return True, ""
 
@@ -42,7 +66,7 @@ def download_model(repo_id="tencent/Hy-MT3-7B-GGUF", filename="Hy-MT3-7B-Q4_K_M.
     else:
         print(f"正在下载模型 {repo_id}/{filename} ...")
 
-    model_path = hf_hub_download(repo_id=repo_id, filename=filename)
+    model_path = _hf_hub_download(repo_id=repo_id, filename=filename)
     
     if log_callback:
         log_callback(f"模型下载成功，本地路径: {model_path}")
@@ -167,12 +191,13 @@ def translate_subtitle_file(input_path: str, output_path: str, model_path: str, 
         print(msg_load)
 
     # 实例化 Llama 模型
+    Llama = _Llama
     llm = Llama(
         model_path=model_path,
         n_ctx=n_ctx,
         n_gpu_layers=n_gpu_layers,
         verbose=False,
-        
+
     )
 
     msg_loaded = "模型加载完成，开始逐片翻译...\n"
@@ -312,6 +337,7 @@ def translate_title_and_tags_local(original_title: str, model_path: str, n_ctx: 
     # use_chat_completion = "Hy-MT" not in model_path
     use_chat_completion = True
 
+    Llama = _Llama
     llm = Llama(
         model_path=model_path,
         n_ctx=n_ctx,

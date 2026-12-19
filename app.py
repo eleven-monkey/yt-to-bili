@@ -1149,11 +1149,12 @@ def _get_local_llm():
             return _LLM
         try:
             from llama_cpp import Llama
-        except ImportError as e:
-            print(f"[本地LLM] 缺少 llama-cpp-python（{e}），无法启用本地兜底。请安装：\n"
+        except Exception as e:  # llama_cpp 加载 .so 失败（如缺 libcudart.so.12）抛 RuntimeError/OSError，非 ImportError
+            print(f"[本地LLM] llama-cpp-python 加载失败（{type(e).__name__}: {e}），无法启用本地兜底。请安装：\n"
                   f"  pip install llama-cpp-python --no-cache-dir "
                   f"--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu\n"
-                  f"  pip install huggingface_hub")
+                  f"  pip install huggingface_hub\n"
+                  f"  若为 libcudart.so.12 缺失：pip install nvidia-cuda-runtime-cu12 后重启进程")
             return None
         try:
             from huggingface_hub import hf_hub_download
