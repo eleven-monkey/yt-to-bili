@@ -130,13 +130,20 @@ def _ytdlp_prefix():
     return [sys.executable, '-m', 'yt_dlp']
 
 
-def _build_ytdlp_cmd(prefix, args, cookies_path=None, extractor_args=None):
+def _build_ytdlp_cmd(
+    prefix,
+    args,
+    cookies_path=None,
+    extractor_args=None,
+    include_remote_components=True,
+):
     """组装完整命令。cookies 必须接在完整前缀之后（前缀可能是 python -m yt_dlp）。"""
     cmd = list(prefix) + [
         '--extractor-args', extractor_args or YTDLP_DEFAULT_EXTRACTOR_ARGS,
-        '--remote-components', 'ejs:github',
-        '--no-playlist',
     ]
+    if include_remote_components:
+        cmd += ['--remote-components', 'ejs:github']
+    cmd += ['--no-playlist']
     if cookies_path:
         cmd += ['--cookies', cookies_path]
     return cmd + list(args)
@@ -145,13 +152,13 @@ def _build_ytdlp_cmd(prefix, args, cookies_path=None, extractor_args=None):
 def _build_video_download_args(output_template, url):
     """构造视频下载参数：使用分块、限速与重试策略避免 YouTube 403 断流。"""
     return [
+        '-v',
         '--http-chunk-size', YTDLP_HTTP_CHUNK_SIZE,
         '--limit-rate', YTDLP_LIMIT_RATE,
         '--retries', YTDLP_RETRIES,
         '--fragment-retries', YTDLP_FRAGMENT_RETRIES,
         '-f', YTDLP_VIDEO_FORMAT,
         '-o', output_template,
-        '--quiet',
         url,
     ]
 
@@ -173,10 +180,17 @@ def _pick_subtitle_file(subtitles_dir, sub_lang=None):
     return files[0]
 
 
-def run_yt_dlp_subprocess(args, cookies_path=None, extractor_args=None):
+def run_yt_dlp_subprocess(
+    args,
+    cookies_path=None,
+    extractor_args=None,
+    include_remote_components=True,
+):
     """执行 yt-dlp，遇到 429/403/网络抖动时指数退避重试。"""
     prefix = _ytdlp_prefix()
-    cmd = _build_ytdlp_cmd(prefix, args, cookies_path, extractor_args)
+    cmd = _build_ytdlp_cmd(
+        prefix, args, cookies_path, extractor_args, include_remote_components
+    )
 
     last_result = None
     for attempt in range(YTDLP_RETRY_ATTEMPTS):
@@ -190,7 +204,10 @@ def run_yt_dlp_subprocess(args, cookies_path=None, extractor_args=None):
             if prefix[0] != sys.executable:
                 print("yt-dlp 可执行文件不可用，回退到 python -m yt_dlp")
                 prefix = [sys.executable, '-m', 'yt_dlp']
-                cmd = _build_ytdlp_cmd(prefix, args, cookies_path, extractor_args)
+                cmd = _build_ytdlp_cmd(
+                    prefix, args, cookies_path, extractor_args,
+                    include_remote_components,
+                )
                 continue
             raise
 
@@ -691,6 +708,7 @@ def background_workflow_task(config):
                 args,
                 cookies_file_path,
                 extractor_args=YTDLP_VIDEO_EXTRACTOR_ARGS,
+                include_remote_components=False,
             )
             
             dl_files = glob.glob(f"{dl_base}.*")
@@ -2675,6 +2693,7 @@ with tab1:
                             args,
                             cookies_file_path,
                             extractor_args=YTDLP_VIDEO_EXTRACTOR_ARGS,
+                            include_remote_components=False,
                         )
                         
                         downloaded_files = glob.glob(f"{downloaded_video_base_name}.*")
