@@ -164,6 +164,29 @@ def _build_video_download_args(output_template, url):
     ]
 
 
+def _download_video_with_ytdlp(output_template, url, cookies_path=None):
+    """下载视频轨：优先使用 visionos（不传 cookies，避免被跳过），失败时回退默认客户端+cookies。"""
+    args = _build_video_download_args(output_template, url)
+    try:
+        run_yt_dlp_subprocess(
+            args,
+            cookies_path=None,
+            extractor_args=YTDLP_VIDEO_EXTRACTOR_ARGS,
+            include_remote_components=False,
+        )
+        return
+    except Exception as e:
+        if not cookies_path:
+            raise
+        print(f"visionos 无 cookies 下载视频失败，回退默认客户端+cookies: {e}", flush=True)
+    run_yt_dlp_subprocess(
+        args,
+        cookies_path=cookies_path,
+        extractor_args=YTDLP_DEFAULT_EXTRACTOR_ARGS,
+        include_remote_components=True,
+    )
+
+
 def _is_retryable(text):
     text = text or ''
     return any(kw in text for kw in YTDLP_RETRYABLE_KEYWORDS)
@@ -762,12 +785,8 @@ def background_workflow_task(config):
         
         def dl_video():
             dl_base = os.path.join(temp_dir, "subtitles", "downloaded_video")
-            args = _build_video_download_args(f'{dl_base}.%(ext)s', workflow_url)
-            run_yt_dlp_subprocess(
-                args,
-                cookies_file_path,
-                extractor_args=YTDLP_VIDEO_EXTRACTOR_ARGS,
-                include_remote_components=False,
+            _download_video_with_ytdlp(
+                f'{dl_base}.%(ext)s', workflow_url, cookies_file_path
             )
             
             dl_files = glob.glob(f"{dl_base}.*")
@@ -2745,15 +2764,10 @@ with tab1:
                         downloaded_video_base_name = os.path.join(temp_dir, "subtitles", "downloaded_video")
                         new_audio_path = mp3_file
                         
-                        args = _build_video_download_args(
+                        _download_video_with_ytdlp(
                             f'{downloaded_video_base_name}.%(ext)s',
                             youtube_url,
-                        )
-                        run_yt_dlp_subprocess(
-                            args,
                             cookies_file_path,
-                            extractor_args=YTDLP_VIDEO_EXTRACTOR_ARGS,
-                            include_remote_components=False,
                         )
                         
                         downloaded_files = glob.glob(f"{downloaded_video_base_name}.*")
