@@ -1764,6 +1764,7 @@ else:
     MODEL_NAME = st.sidebar.text_input("模型名称", help="翻译使用的模型名称", key="model_name")
 
 BILI_SESSDATA = st.sidebar.text_area("B站Cookie", value=env_config.get("BILI_SESSDATA", ""), help="B站的sessdata（用于上传）", height=100, key="bili_sessdata")
+BILI_BILI_JCT = st.sidebar.text_input("B站 bili_jct", type="password", value=env_config.get("BILI_BILI_JCT", ""), help="B站的bili_jct（CSRF Token，须与 SESSDATA 来自同一登录态）", key="bili_bili_jct")
 BILI_BUVID3 = st.sidebar.text_input("B站 buvid3 (可选)", value=env_config.get("BILI_BUVID3", ""), help="B站的buvid3（用于上传，可选）", key="bili_buvid3")
 BILI_ACCESS_KEY_ID = st.sidebar.text_input("B站Access Key ID", value=env_config.get("BILI_ACCESS_KEY_ID", ""), help="B站的access_key_id", key="bili_access_key_id")
 BILI_ACCESS_KEY_SECRET = st.sidebar.text_input("B站Access Key Secret", type="password", value=env_config.get("BILI_ACCESS_KEY_SECRET", ""), help="B站的access_key_secret", key="bili_access_key_secret")
@@ -2016,7 +2017,7 @@ with tab0:
                     "api_key": API_KEY,
                     "model_name": MODEL_NAME,
                     "bili_sess": BILI_SESSDATA,
-                    "bili_jct": env_config.get("BILI_BILI_JCT", ""),
+                    "bili_jct": BILI_BILI_JCT,
                     "bili_buvid3": BILI_BUVID3,
                     "bili_ak": BILI_ACCESS_KEY_ID, # 虽然代码里暂时没用AK/SK上传，但保留配置
                     "bili_sk": BILI_ACCESS_KEY_SECRET,
@@ -2246,7 +2247,7 @@ with tab8:
                     "api_key": API_KEY,
                     "model_name": MODEL_NAME,
                     "bili_sess": BILI_SESSDATA,
-                    "bili_jct": env_config.get("BILI_BILI_JCT", ""),
+                    "bili_jct": BILI_BILI_JCT,
                     "bili_buvid3": BILI_BUVID3,
                     "bili_ak": BILI_ACCESS_KEY_ID,
                     "bili_sk": BILI_ACCESS_KEY_SECRET,
@@ -2959,7 +2960,7 @@ with tab1:
                     try:
                         # 去除凭证首尾空白，避免 CSRF 校验失败
                         bili_sess = BILI_SESSDATA.strip()
-                        bili_jct = env_config.get("BILI_BILI_JCT", "").strip()
+                        bili_jct = BILI_BILI_JCT.strip()
                         bili_buvid3 = BILI_BUVID3.strip()
 
                         # 手动上传封面，绕过 bilibili_api 内置封面上传的 -111 CSRF 报错
@@ -3026,6 +3027,7 @@ with tab1:
                         
                         st.markdown("### 配置检查")
                         st.text(f"BILI_SESSDATA: {'已设置' if BILI_SESSDATA else '未设置'} (长度: {len(BILI_SESSDATA)})")
+                        st.text(f"BILI_BILI_JCT: {'已设置' if BILI_BILI_JCT else '未设置'} (长度: {len(BILI_BILI_JCT)})")
                         st.text(f"BILI_BUVID3: {'已设置' if BILI_BUVID3 else '未设置'} (长度: {len(BILI_BUVID3)})")
                         st.text(f"BILI_ACCESS_KEY_ID: {'已设置' if BILI_ACCESS_KEY_ID else '未设置'}")
                         st.text(f"BILI_ACCESS_KEY_SECRET: {'已设置' if BILI_ACCESS_KEY_SECRET else '未设置'}")
