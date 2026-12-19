@@ -286,26 +286,46 @@ def upload_cover_httpx(image_path: str, sessdata: str, bili_jct: str, buvid3: st
     ])
     print(f"[封面上传诊断] 凭证与文件状态: {diag}", flush=True)
 
+    base_headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36"
+        ),
+        "Referer": "https://member.bilibili.com/",
+        "Origin": "https://member.bilibili.com",
+        "Cookie": "; ".join(f"{k}={v}" for k, v in cookies.items()),
+    }
+
     resp = httpx.post(
         "https://member.bilibili.com/x/vu/web/cover/up",
-        cookies=cookies,
-        headers={
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36"
-            ),
-            "Referer": "https://member.bilibili.com/",
-            "Origin": "https://member.bilibili.com",
-        },
+        params={"csrf": bili_jct},
+        headers=base_headers,
         data={"cover": cover_data, "csrf": bili_jct},
         timeout=30.0,
     )
     res = resp.json()
     if res.get("code") != 0:
         trace_id = resp.headers.get("x-bili-trace-id", "")
+        nav_diag = ""
+        if res.get("code") == -111:
+            try:
+                nav_resp = httpx.get(
+                    "https://api.bilibili.com/x/web-interface/nav",
+                    headers=base_headers,
+                    timeout=15.0,
+                )
+                nav_json = nav_resp.json()
+                nav_data = nav_json.get("data") or {}
+                nav_diag = (
+                    f" | nav_code={nav_json.get('code')}"
+                    f" nav_msg={nav_json.get('message')}"
+                    f" isLogin={nav_data.get('isLogin')}"
+                )
+            except Exception as nav_err:
+                nav_diag = f" | nav_err={nav_err}"
         msg = (
             f"封面上传失败: {res} | status={resp.status_code} "
-            f"| trace={trace_id} | {diag}"
+            f"| trace={trace_id}{nav_diag} | {diag}"
         )
         print(f"[封面上传诊断] {msg}", flush=True)
         raise RuntimeError(msg)
