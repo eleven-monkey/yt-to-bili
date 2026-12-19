@@ -110,6 +110,18 @@ YTDLP_RETRYABLE_KEYWORDS = (
 SUB_LANG_CANDIDATES = ('en-orig', 'en')
 
 
+YTDLP_DEFAULT_EXTRACTOR_ARGS = 'youtube:player_client=default,-web_safari'
+YTDLP_VIDEO_EXTRACTOR_ARGS = 'youtube:player_client=visionos'
+YTDLP_VIDEO_FORMAT = (
+    'bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]'
+    '/best[ext=mp4][height<=1080]/18'
+)
+YTDLP_HTTP_CHUNK_SIZE = '5M'
+YTDLP_LIMIT_RATE = '5M'
+YTDLP_RETRIES = '10'
+YTDLP_FRAGMENT_RETRIES = '10'
+
+
 def _ytdlp_prefix():
     """返回 yt-dlp 调用前缀：优先可执行文件，找不到则回退 python -m yt_dlp。"""
     exe = shutil.which('yt-dlp')
@@ -118,16 +130,30 @@ def _ytdlp_prefix():
     return [sys.executable, '-m', 'yt_dlp']
 
 
-def _build_ytdlp_cmd(prefix, args, cookies_path=None):
+def _build_ytdlp_cmd(prefix, args, cookies_path=None, extractor_args=None):
     """组装完整命令。cookies 必须接在完整前缀之后（前缀可能是 python -m yt_dlp）。"""
     cmd = list(prefix) + [
-        '--extractor-args', 'youtube:player_client=default,-web_safari',
+        '--extractor-args', extractor_args or YTDLP_DEFAULT_EXTRACTOR_ARGS,
         '--remote-components', 'ejs:github',
         '--no-playlist',
     ]
     if cookies_path:
         cmd += ['--cookies', cookies_path]
     return cmd + list(args)
+
+
+def _build_video_download_args(output_template, url):
+    """构造视频下载参数：使用分块、限速与重试策略避免 YouTube 403 断流。"""
+    return [
+        '--http-chunk-size', YTDLP_HTTP_CHUNK_SIZE,
+        '--limit-rate', YTDLP_LIMIT_RATE,
+        '--retries', YTDLP_RETRIES,
+        '--fragment-retries', YTDLP_FRAGMENT_RETRIES,
+        '-f', YTDLP_VIDEO_FORMAT,
+        '-o', output_template,
+        '--quiet',
+        url,
+    ]
 
 
 def _is_retryable(text):
@@ -147,10 +173,10 @@ def _pick_subtitle_file(subtitles_dir, sub_lang=None):
     return files[0]
 
 
-def run_yt_dlp_subprocess(args, cookies_path=None):
+def run_yt_dlp_subprocess(args, cookies_path=None, extractor_args=None):
     """执行 yt-dlp，遇到 429/403/网络抖动时指数退避重试。"""
     prefix = _ytdlp_prefix()
-    cmd = _build_ytdlp_cmd(prefix, args, cookies_path)
+    cmd = _build_ytdlp_cmd(prefix, args, cookies_path, extractor_args)
 
     last_result = None
     for attempt in range(YTDLP_RETRY_ATTEMPTS):
@@ -164,7 +190,7 @@ def run_yt_dlp_subprocess(args, cookies_path=None):
             if prefix[0] != sys.executable:
                 print("yt-dlp 可执行文件不可用，回退到 python -m yt_dlp")
                 prefix = [sys.executable, '-m', 'yt_dlp']
-                cmd = _build_ytdlp_cmd(prefix, args, cookies_path)
+                cmd = _build_ytdlp_cmd(prefix, args, cookies_path, extractor_args)
                 continue
             raise
 
@@ -189,7 +215,47 @@ from bilibili_api import sync, video_uploader, Credential
 from bilibili_api.video_uploader import VideoUploaderPage, VideoMeta
 import pydub
 import pickle
+import base64
+import httpx
 from worker_utils import process_segment, adjust_audio_speed
+
+
+def upload_cover_httpx(image_path: str, sessdata: str, bili_jct: str, buvid3: str) -> str:
+    """
+    手动上传封面到 B 站，返回封面 URL。
+
+    bilibili_api 自带的封面上传在某些环境下会触发 -111 (CSRF 校验失败)，
+    这里用 httpx 显式带上 cookies 与 csrf 字段上传，然后替换掉 uploader 的
+    _upload_cover 方法，绕过库内的封面上传逻辑。
+    """
+    with open(image_path, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode()
+    ext = "png" if image_path.lower().endswith(".png") else "jpeg"
+    cover_data = f"data:image/{ext};base64,{b64}"
+
+    resp = httpx.post(
+        "https://member.bilibili.com/x/vu/web/cover/up",
+        cookies={
+            "SESSDATA": sessdata,
+            "bili_jct": bili_jct,
+            "buvid3": buvid3,
+        },
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36"
+            ),
+            "Referer": "https://member.bilibili.com/",
+        },
+        data={"cover": cover_data, "csrf": bili_jct},
+        timeout=30.0,
+    )
+    res = resp.json()
+    if res.get("code") != 0:
+        raise RuntimeError(f"封面上传失败: {res}")
+    url = res["data"]["url"]
+    print(f"封面上传成功: {url}", flush=True)
+    return url
 
 def load_env_config():
     """
@@ -620,13 +686,12 @@ def background_workflow_task(config):
         
         def dl_video():
             dl_base = os.path.join(temp_dir, "subtitles", "downloaded_video")
-            args = [
-                '-f', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-                '-o', f'{dl_base}.%(ext)s',
-                '--quiet',
-                workflow_url
-            ]
-            run_yt_dlp_subprocess(args, cookies_file_path)
+            args = _build_video_download_args(f'{dl_base}.%(ext)s', workflow_url)
+            run_yt_dlp_subprocess(
+                args,
+                cookies_file_path,
+                extractor_args=YTDLP_VIDEO_EXTRACTOR_ARGS,
+            )
             
             dl_files = glob.glob(f"{dl_base}.*")
             if not dl_files: raise Exception("视频文件未找到")
@@ -701,10 +766,20 @@ def background_workflow_task(config):
             print("开始B站上传流程", flush=True)
             print("=" * 50, flush=True)
             
+            # 去除凭证首尾空白，避免 CSRF 校验失败
+            bili_sess = config['bili_sess'].strip()
+            bili_jct = config['bili_jct'].strip()
+            bili_buvid3 = config.get('bili_buvid3', '').strip()
+
+            # 手动上传封面，绕过 bilibili_api 内置封面上传的 -111 CSRF 报错
+            cover_url = upload_cover_httpx(
+                cover_path, bili_sess, bili_jct, bili_buvid3
+            )
+
             credential = Credential(
-                sessdata=config['bili_sess'],
-                bili_jct=config['bili_jct'],
-                buvid3=config.get('bili_buvid3', '')
+                sessdata=bili_sess,
+                bili_jct=bili_jct,
+                buvid3=bili_buvid3
             )
             vu_meta = VideoMeta(
                 tid=130, title=translated_title, tags=tags_list,
@@ -717,10 +792,21 @@ def background_workflow_task(config):
             
             async def upload_task():
                 nonlocal upload_completed, upload_error, upload_result
+                owner_task = asyncio.current_task()
+                start_task = None  # start() 任务，收到 COMPLETE 时不取消它
                 try:
                     page = VideoUploaderPage(path=final_video_path, title=translated_title, description=translated_title)
-                    uploader = video_uploader.VideoUploader([page], vu_meta, credential, line=video_uploader.Lines.QN)
-                    
+                    uploader = video_uploader.VideoUploader(
+                        [page], vu_meta, credential,
+                        line=video_uploader.Lines.QN,
+                    )
+
+                    # 使用手动上传得到的封面 URL，跳过库内封面上传（会触发 CSRF 校验失败）
+                    async def fake_upload_cover():
+                        return cover_url
+
+                    uploader._upload_cover = fake_upload_cover
+
                     # 进度状态
                     total_chunks = 0
                     uploaded_chunks = 0
@@ -782,8 +868,15 @@ def background_workflow_task(config):
                         elif event_name == "AFTER_SUBMIT":
                             print(f"[上传] 事件 AFTER_SUBMIT - 最终提交完成", flush=True)
                             upload_result = data
-                        elif event_name == "COMPLETED":
-                            print(f"[上传] 事件 COMPLETED - 上传全部完成", flush=True)
+                        elif event_name == "COMPLETE":
+                            print(f"[上传] 事件 COMPLETE - 上传全部完成，结果: {data}", flush=True)
+                            # 取消残留的后台任务，避免上传完成后进程挂起；
+                            # 保留当前事件任务、上传主任务与 start() 任务
+                            current = asyncio.current_task()
+                            protected = {current, owner_task, start_task}
+                            for task in asyncio.all_tasks():
+                                if task not in protected:
+                                    task.cancel()
                         elif event_name == "ABORTED":
                             print(f"[上传] 事件 ABORTED - 上传被中止", flush=True)
                         elif event_name == "FAILED":
@@ -794,7 +887,8 @@ def background_workflow_task(config):
                     print(f"[上传] 开始调用 uploader.start()...", flush=True)
                     
                     # 设置超时（10分钟）
-                    await asyncio.wait_for(uploader.start(), timeout=600)
+                    start_task = asyncio.create_task(uploader.start())
+                    await asyncio.wait_for(start_task, timeout=600)
                     upload_completed = True
                     print(f"[上传] uploader.start() 返回，上传完成", flush=True)
                     
@@ -2573,14 +2667,15 @@ with tab1:
                         downloaded_video_base_name = os.path.join(temp_dir, "subtitles", "downloaded_video")
                         new_audio_path = mp3_file
                         
-                        args = [
-                            '-f', 'best',
-                            '-o', f'{downloaded_video_base_name}.%(ext)s',
-                            '--no-playlist',
-                            '--quiet',
-                            youtube_url
-                        ]
-                        run_yt_dlp_subprocess(args, cookies_file_path)
+                        args = _build_video_download_args(
+                            f'{downloaded_video_base_name}.%(ext)s',
+                            youtube_url,
+                        )
+                        run_yt_dlp_subprocess(
+                            args,
+                            cookies_file_path,
+                            extractor_args=YTDLP_VIDEO_EXTRACTOR_ARGS,
+                        )
                         
                         downloaded_files = glob.glob(f"{downloaded_video_base_name}.*")
                         if downloaded_files:
@@ -2784,10 +2879,20 @@ with tab1:
             else:
                 with st.spinner("正在上传到B站..."):
                     try:
+                        # 去除凭证首尾空白，避免 CSRF 校验失败
+                        bili_sess = BILI_SESSDATA.strip()
+                        bili_jct = env_config.get("BILI_BILI_JCT", "").strip()
+                        bili_buvid3 = BILI_BUVID3.strip()
+
+                        # 手动上传封面，绕过 bilibili_api 内置封面上传的 -111 CSRF 报错
+                        cover_url = upload_cover_httpx(
+                            cover_file_path_input, bili_sess, bili_jct, bili_buvid3
+                        )
+
                         credential = Credential(
-                            sessdata=BILI_SESSDATA,
-                            bili_jct=env_config.get("BILI_BILI_JCT", ""),
-                            buvid3=BILI_BUVID3
+                            sessdata=bili_sess,
+                            bili_jct=bili_jct,
+                            buvid3=bili_buvid3
                         )
                         
                         vu_meta = VideoMeta(
@@ -2800,17 +2905,35 @@ with tab1:
                         )
                         
                         async def main_upload():
+                            owner_task = asyncio.current_task()
                             page = VideoUploaderPage(
                                 path=video_file,
                                 title=title or "(中配)AI幻觉造出科学发现？！#ai幻觉",
                                 description=title or "(中配)AI幻觉造出科学发现？！#ai幻觉",
                             )
                             
-                            uploader = video_uploader.VideoUploader([page], vu_meta, credential, line=video_uploader.Lines.QN)
-                            
+                            uploader = video_uploader.VideoUploader(
+                                [page], vu_meta, credential,
+                                line=video_uploader.Lines.QN,
+                            )
+
+                            # 使用手动上传得到的封面 URL，跳过库内封面上传（会触发 CSRF 校验失败）
+                            async def fake_upload_cover():
+                                return cover_url
+
+                            uploader._upload_cover = fake_upload_cover
+
                             @uploader.on("__ALL__")
                             async def ev(data):
-                                pass
+                                name = data.get("name", "")
+                                print(f"[事件] {name}", flush=True)
+                                # 一旦收到完成事件，取消残留的后台上传任务，避免挂起
+                                if name == "COMPLETE":
+                                    print(f"投稿完成！结果: {data.get('data')}", flush=True)
+                                    current = asyncio.current_task()
+                                    for task in asyncio.all_tasks():
+                                        if task is not current and task is not owner_task:
+                                            task.cancel()
                             
                             await uploader.start()
                             
