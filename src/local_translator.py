@@ -17,11 +17,15 @@ _DEPS_CHECKED = False
 
 
 def _load_dependencies():
-    """Try (once) to import huggingface_hub + llama_cpp. Returns True on success."""
+    """Import huggingface_hub + llama_cpp. Returns True on success.
+
+    Success is cached; failure is NOT cached, so installing a missing CUDA
+    runtime (e.g. nvidia-cublas-cu12) and refreshing ldconfig takes effect
+    on the next check without restarting the Streamlit process.
+    """
     global HAS_DEPENDENCIES, DEP_ERROR, _hf_hub_download, _Llama, _DEPS_CHECKED
     if _DEPS_CHECKED:
         return HAS_DEPENDENCIES
-    _DEPS_CHECKED = True
     try:
         from huggingface_hub import hf_hub_download
         from llama_cpp import Llama
@@ -31,6 +35,7 @@ def _load_dependencies():
     _hf_hub_download = hf_hub_download
     _Llama = Llama
     HAS_DEPENDENCIES = True
+    _DEPS_CHECKED = True
     return True
 
 
@@ -47,9 +52,9 @@ def check_dependencies():
             "GPU (CUDA) 环境安装命令:\n"
             "pip install huggingface_hub\n"
             "pip install llama_cpp_python-0.3.25-py3-none-linux_x86_64.whl (Linux/Colab) 或根据您的系统平台编译安装。\n"
-            "若报错为 libcudart.so.12 不存在，说明该 wheel 需要 CUDA 12 运行时但当前环境（如新版 Colab 镜像）未提供："
-            "请安装 pip 版运行时并刷新 ldconfig（pip install nvidia-cuda-runtime-cu12，或重跑 Notebook 中刷新 nvidia 库路径的单元格），"
-            "然后重启 Streamlit 进程；仅使用在线 API 翻译时不受此问题影响。"
+            "若报错为 libcudart.so.12 / libcublas.so.12 不存在，说明该 wheel 需要 CUDA 12 运行时但当前环境（如新版 Colab 镜像）未提供："
+            "请安装 pip 版运行时并刷新 ldconfig（pip install nvidia-cuda-runtime-cu12 nvidia-cublas-cu12，或重跑 Notebook 中刷新 nvidia 库路径的单元格）；"
+            "仅使用在线 API 翻译时不受此问题影响。"
         )
     return True, ""
 

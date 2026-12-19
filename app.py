@@ -1154,7 +1154,7 @@ def _get_local_llm():
                   f"  pip install llama-cpp-python --no-cache-dir "
                   f"--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu\n"
                   f"  pip install huggingface_hub\n"
-                  f"  若为 libcudart.so.12 缺失：pip install nvidia-cuda-runtime-cu12 后重启进程")
+                  f"  若为 libcudart.so.12 / libcublas.so.12 缺失：pip install nvidia-cuda-runtime-cu12 nvidia-cublas-cu12")
             return None
         try:
             from huggingface_hub import hf_hub_download
