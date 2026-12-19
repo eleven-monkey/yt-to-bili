@@ -233,6 +233,10 @@ def load_env_config():
     # 兼容旧的/拼写错误的变量名 BILI_SESSIDATA -> BILI_SESSDATA
     if "BILI_SESSDATA" not in config and os.getenv("BILI_SESSIDATA"):
         config["BILI_SESSDATA"] = os.getenv("BILI_SESSIDATA")
+
+    # 兼容文档中使用的变量名 BILIBILI_BUVID3 -> BILI_BUVID3
+    if "BILI_BUVID3" not in config and os.getenv("BILIBILI_BUVID3"):
+        config["BILI_BUVID3"] = os.getenv("BILIBILI_BUVID3")
             
     return config
 
@@ -697,7 +701,11 @@ def background_workflow_task(config):
             print("开始B站上传流程", flush=True)
             print("=" * 50, flush=True)
             
-            credential = Credential(sessdata=config['bili_sess'], bili_jct=config['bili_jct'])
+            credential = Credential(
+                sessdata=config['bili_sess'],
+                bili_jct=config['bili_jct'],
+                buvid3=config.get('bili_buvid3', '')
+            )
             vu_meta = VideoMeta(
                 tid=130, title=translated_title, tags=tags_list,
                 desc=translated_title, cover=cover_path, no_reprint=True
@@ -1005,6 +1013,7 @@ def background_batch_workflow_task(batch_config):
                 "model_name": batch_config['model_name'],
                 "bili_sess": batch_config['bili_sess'],
                 "bili_jct": batch_config.get('bili_jct', ''),
+                "bili_buvid3": batch_config.get('bili_buvid3', ''),
                 "bili_ak": batch_config.get('bili_ak', ''),
                 "bili_sk": batch_config.get('bili_sk', ''),
                 "yt_cookies": batch_config.get('yt_cookies', ''),
@@ -1584,6 +1593,7 @@ else:
     MODEL_NAME = st.sidebar.text_input("模型名称", help="翻译使用的模型名称", key="model_name")
 
 BILI_SESSDATA = st.sidebar.text_area("B站Cookie", value=env_config.get("BILI_SESSDATA", ""), help="B站的sessdata（用于上传）", height=100, key="bili_sessdata")
+BILI_BUVID3 = st.sidebar.text_input("B站 buvid3 (可选)", value=env_config.get("BILI_BUVID3", ""), help="B站的buvid3（用于上传，可选）", key="bili_buvid3")
 BILI_ACCESS_KEY_ID = st.sidebar.text_input("B站Access Key ID", value=env_config.get("BILI_ACCESS_KEY_ID", ""), help="B站的access_key_id", key="bili_access_key_id")
 BILI_ACCESS_KEY_SECRET = st.sidebar.text_input("B站Access Key Secret", type="password", value=env_config.get("BILI_ACCESS_KEY_SECRET", ""), help="B站的access_key_secret", key="bili_access_key_secret")
 
@@ -1836,6 +1846,7 @@ with tab0:
                     "model_name": MODEL_NAME,
                     "bili_sess": BILI_SESSDATA,
                     "bili_jct": env_config.get("BILI_BILI_JCT", ""),
+                    "bili_buvid3": BILI_BUVID3,
                     "bili_ak": BILI_ACCESS_KEY_ID, # 虽然代码里暂时没用AK/SK上传，但保留配置
                     "bili_sk": BILI_ACCESS_KEY_SECRET,
                     "yt_cookies": YT_COOKIES,
@@ -2065,6 +2076,7 @@ with tab8:
                     "model_name": MODEL_NAME,
                     "bili_sess": BILI_SESSDATA,
                     "bili_jct": env_config.get("BILI_BILI_JCT", ""),
+                    "bili_buvid3": BILI_BUVID3,
                     "bili_ak": BILI_ACCESS_KEY_ID,
                     "bili_sk": BILI_ACCESS_KEY_SECRET,
                     "yt_cookies": YT_COOKIES,
@@ -2774,7 +2786,8 @@ with tab1:
                     try:
                         credential = Credential(
                             sessdata=BILI_SESSDATA,
-                            bili_jct=env_config.get("BILI_BILI_JCT", "")
+                            bili_jct=env_config.get("BILI_BILI_JCT", ""),
+                            buvid3=BILI_BUVID3
                         )
                         
                         vu_meta = VideoMeta(
@@ -2812,6 +2825,7 @@ with tab1:
                         
                         st.markdown("### 配置检查")
                         st.text(f"BILI_SESSDATA: {'已设置' if BILI_SESSDATA else '未设置'} (长度: {len(BILI_SESSDATA)})")
+                        st.text(f"BILI_BUVID3: {'已设置' if BILI_BUVID3 else '未设置'} (长度: {len(BILI_BUVID3)})")
                         st.text(f"BILI_ACCESS_KEY_ID: {'已设置' if BILI_ACCESS_KEY_ID else '未设置'}")
                         st.text(f"BILI_ACCESS_KEY_SECRET: {'已设置' if BILI_ACCESS_KEY_SECRET else '未设置'}")
                         st.text(f"视频文件: {video_file}")

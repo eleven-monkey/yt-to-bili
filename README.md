@@ -38,7 +38,7 @@ license: mit
 - `YT_COOKIES`: YouTube cookies（用于访问需要登录的视频）
 - `BILIBILI_SESSDATA`: B站SESSDATA（用于B站上传）
 - `BILIBILI_BILI_JCT`: B站bili_jct（用于B站上传）
-- `BILIBILI_BUVID3`: B站buvid3（用于B站上传）
+- `BILI_BUVID3`: B站buvid3（用于B站上传，可选，也可以在界面左侧栏直接填写；旧名 `BILIBILI_BUVID3` 同样兼容）
 
 ## Hugging Face Spaces 部署
 
