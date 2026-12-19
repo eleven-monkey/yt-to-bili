@@ -113,7 +113,8 @@ SUB_LANG_CANDIDATES = ('en-orig', 'en')
 YTDLP_DEFAULT_EXTRACTOR_ARGS = 'youtube:player_client=default,-web_safari'
 YTDLP_VIDEO_EXTRACTOR_ARGS = 'youtube:player_client=visionos'
 YTDLP_VIDEO_FORMAT = (
-    'bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]'
+    'bestvideo[ext=mp4][height<=1080]'
+    '/bestvideo[height<=1080]'
     '/best[ext=mp4][height<=1080]/18'
 )
 YTDLP_HTTP_CHUNK_SIZE = '5M'
